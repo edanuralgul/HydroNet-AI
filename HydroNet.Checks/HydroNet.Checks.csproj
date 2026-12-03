@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+  <!-- Web projesindeki saf hesap sınıflarını doğrudan derler; ek paket gerekmez. -->
+  <ItemGroup>
+    <Compile Include="..\HydroNet.Web\Services\RiskCore.cs" Link="RiskCore.cs" />
+    <Compile Include="..\HydroNet.Web\Services\DelayEstimator.cs" Link="DelayEstimator.cs" />
+  </ItemGroup>
+</Project>

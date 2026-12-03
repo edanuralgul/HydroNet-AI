@@ -1,7 +1,9 @@
 namespace HydroNet.Web.Services;
 
-// MGM yağış verisi katmanı. MGM'nin herkese açık, belgelenmiş bir API'si doğrulanana kadar
-// değerler simülasyondan gelir. Gerçek API bağlanınca sadece bu sınıfın içi değişir.
+// Yağış verisi katmanı. MGM'nin canlı akış için belgelenmiş bir API'si doğrulanmadığından iki kaynak kullanılır:
+//   - SİMÜLASYON : senaryo çalışırken (ve canlı veri yoksa) simülatörün ürettiği yağış
+//   - OPEN-METEO : senaryo çalışmıyorken, LiveWeatherFetcher'ın çektiği gerçek anlık yağış (mm/sa)
+// Panelde kaynak her zaman rozetle gösterilir.
 public static class WeatherService
 {
     public static readonly string[] ZoneNames = { "", "Kağıthane Havzası", "Zeytinburnu–Kazlıçeşme Havzası", "Kurbağalıdere Havzası" };
@@ -9,8 +11,15 @@ public static class WeatherService
     static readonly object Lk = new();
     static readonly List<(DateTime t, double mm)> Hist = new();
 
+    // --- Canlı (Open-Meteo) veri ---
+    static double? liveMm; static DateTime liveAt = DateTime.MinValue;
+    public static void SetLive(double mm) { lock (Lk) { liveMm = Math.Max(0, mm); liveAt = DateTime.Now; } }
+    public static bool LiveFresh { get { lock (Lk) return liveMm.HasValue && (DateTime.Now - liveAt).TotalMinutes < 45; } }
+    public static string SourceTag => !SimState.Active && LiveFresh ? "OPEN-METEO" : "SİMÜLASYON";
+
     public static double RainAt(double tz, int zone)
     {
+        if (tz < 0 && LiveFresh) { lock (Lk) return liveMm ?? 0; }
         if (tz < 0) return Math.Max(0, 0.3 + 0.25 * Math.Sin(DateTime.Now.TimeOfDay.TotalSeconds / 25.0));
         return (2 + SimState.Intensity(tz) * 46) * ZoneFactor[Math.Clamp(zone, 1, 3)];
     }
@@ -47,8 +56,9 @@ public static class WeatherService
         lock (Lk)
             return new
             {
-                source = "Simülasyon (MGM API yerine)",
-                station = "İSTANBUL-SİM-01",
+                source = SourceTag == "OPEN-METEO" ? "Open-Meteo (gerçek anlık yağış, İstanbul)" : "Simülasyon",
+                sourceTag = SourceTag,
+                station = SourceTag == "OPEN-METEO" ? "41.01N 28.97E" : "İSTANBUL-SİM-01",
                 now = Math.Round(Intensity(1), 1),
                 zones,
                 forecast = fc,

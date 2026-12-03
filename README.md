@@ -39,3 +39,22 @@ HydroNet.Web/
 ├── wwwroot/    index.html, style.css, app.js
 └── Program.cs
 ```
+
+## Testler ve analizler (HydroNet.Checks)
+
+Ek paket gerektirmeyen bir konsol projesi; web projesindeki saf hesap sınıflarını (`RiskCore`, `DelayEstimator`) derleyip çalıştırır.
+
+```
+cd HydroNet.Checks
+dotnet run
+```
+
+- 15 birim testi: Ri normalizasyonu, uç değerler, monotonluk, seviye sınırları, η füzyonu.
+- Duyarlılık analizi: Ri ağırlıkları ±%20 değiştirildiğinde sıralamanın ve alarm eşiğinin ne kadar değiştiği (`out/duyarlilik.csv`).
+- Gecikme kestirimi: çapraz korelasyonla havza gecikmesi, sentetik serilerde doğrulama (`out/gecikme.csv`).
+
+Sunucu çalışırken `GET /api/delay/{nodeId}` aynı kestirimi canlı ölçümlerden yapar.
+
+## Yağış kaynağı
+
+Senaryo çalışırken yağış simülasyondan gelir; senaryo yokken Open-Meteo'dan (ücretsiz, ticari olmayan kullanım, CC-BY 4.0) çekilen anlık yağış kullanılır. Üstteki rozet kaynağı (`SİMÜLASYON` / `OPEN-METEO`) gösterir. Kapatmak için `appsettings.json` içine `"Weather": { "Live": false }` yazın.

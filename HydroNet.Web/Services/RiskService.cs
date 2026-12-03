@@ -6,8 +6,6 @@ namespace HydroNet.Web.Services;
 // Ri = α·(1−η) + β·(dH/dt) + γ·Qüst + δ·PMGM   (terimler 0-1'e normalize edilir)
 public static class RiskService
 {
-    const double Alpha = 0.35, Beta = 0.25, Gamma = 0.25, Delta = 0.15;
-    const double MaxRise = 10, MaxFlow = 50, MaxRain = 50;
     public const double FloodLevel = 92;
 
     static double C01(double v) => Math.Clamp(v, 0, 1);
@@ -17,7 +15,7 @@ public static class RiskService
     {
         double eta = C01(d.Eta);
         double cam = d.CamClogPct;
-        double etaF = cam >= 0 ? 0.5 * eta + 0.5 * (1 - C01(cam)) : eta;   // akustik + görsel füzyon
+        double etaF = RiskCore.Fuse(eta, cam);   // akustik + görsel füzyon
 
         bool acoustic = d.PeakFreqHz < 300;                 // <300 Hz boğuk rezonans
         bool visual = cam >= 0.35;
@@ -26,17 +24,11 @@ public static class RiskService
         double flow = Math.Max(0, d.UpstreamFlow);
         double rain = Math.Max(0, d.RainIntensity);
 
-        var terms = new[]
-        {
-            Alpha * (1 - etaF),
-            Beta  * C01(d.RiseRate / MaxRise),
-            Gamma * C01(flow / MaxFlow),
-            Delta * C01(rain / MaxRain),
-        };
+        var terms = RiskCore.Terms(etaF, d.RiseRate, flow, rain, Weights.Default);
         string[] names = { "ızgara tıkanıklığı", "su yükselme hızı", "yukarı havza debisi", "yağış yoğunluğu" };
 
         double risk = terms.Sum();
-        string level = risk < 0.33 ? "Normal" : risk < 0.66 ? "Uyarı" : "Tehlike";
+        string level = RiskCore.Level(risk);
         bool flooded = d.WaterLevelPct >= FloodLevel;
 
         int top = Array.IndexOf(terms, terms.Max());
@@ -47,7 +39,7 @@ public static class RiskService
 
         bool a = d.WaterLevelPct >= 80;                                     // Yöntem A
         bool b = d.WaterLevelPct >= 55 && d.RiseRate >= 2.5;                // Yöntem B
-        bool c = risk >= 0.45 && (etaF < 0.7 || flow / MaxFlow >= 0.5);    // Yöntem C
+        bool c = risk >= 0.45 && (etaF < 0.7 || flow / RiskCore.MaxFlow >= 0.5);    // Yöntem C
 
         string mode = d.Mode;
         if (string.IsNullOrEmpty(mode))

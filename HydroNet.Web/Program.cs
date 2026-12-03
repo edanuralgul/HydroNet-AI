@@ -6,6 +6,7 @@ using Microsoft.EntityFrameworkCore;
 var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddDbContext<AppDbContext>(o => o.UseSqlite("Data Source=hydronet-v2.db"));
 builder.Services.AddHostedService<StormSimulator>();
+builder.Services.AddHostedService<LiveWeatherFetcher>();
 
 var app = builder.Build();
 
@@ -65,6 +66,35 @@ app.MapGet("/api/readings/{nodeId:int}", async (int nodeId, int? count, AppDbCon
 
 app.MapGet("/api/events", (int? count) => EventLog.Latest(Math.Clamp(count ?? 40, 1, 200)));
 app.MapGet("/api/weather", () => WeatherService.Snapshot());
+
+// Havza gecikmesi: bir düğümün son ölçümleri ile yukarı düğümünün ölçümleri arasındaki gecikmeyi çapraz korelasyonla kestirir.
+app.MapGet("/api/delay/{nodeId:int}", async (int nodeId, AppDbContext db) =>
+{
+    var node = await db.Nodes.FirstOrDefaultAsync(n => n.Id == nodeId);
+    if (node?.UpstreamNodeId is not int up) return Results.BadRequest("Bu düğümün yukarı düğümü yok.");
+    var b = (await db.Readings.Where(r => r.DrainNodeId == nodeId).OrderByDescending(r => r.Id).Take(300).ToListAsync()).AsEnumerable().Reverse().Select(r => (r.Time, r.UpstreamFlow)).ToList();
+    if (b.Count < 30) return Results.Ok(new { ready = false, message = "Kestirim için en az 30 ölçüm gerekir." });
+    // İki düğümün debi (L/s) serisi karşılaştırılır; ortak ızgara 2 sn.
+    var upLevel = (await db.Readings.Where(r => r.DrainNodeId == up).OrderByDescending(r => r.Id).Take(300).ToListAsync()).AsEnumerable().Reverse().Select(r => (r.Time, r.UpstreamFlow)).ToList();
+    if (upLevel.Count < 30) return Results.Ok(new { ready = false, message = "Kestirim için en az 30 ölçüm gerekir." });
+    var start = new[] { upLevel[0].Time, b[0].Time }.Max();
+    var end = new[] { upLevel[^1].Time, b[^1].Time }.Min();
+    int steps = (int)((end - start).TotalSeconds / 2);
+    if (steps < 30) return Results.Ok(new { ready = false, message = "Ortak zaman aralığı çok kısa." });
+    var xu = DelayEstimator.Resample(upLevel.Select(p => (p.Time, (double)p.UpstreamFlow)).ToList(), start, steps, 2);
+    var xd = DelayEstimator.Resample(b.Select(p => (p.Time, (double)p.UpstreamFlow)).ToList(), start, steps, 2);
+    var res = DelayEstimator.Estimate(xu, xd, Math.Min(steps / 3, 60));
+    double realSec = res.LagSamples * 2;
+    return Results.Ok(new
+    {
+        ready = true,
+        estimatedRealSec = realSec,
+        estimatedSimSec = Math.Round(realSec * SimState.Scale),
+        configuredSimSec = node.DelaySec,
+        r = Math.Round(res.R, 3),
+        accepted = res.Accepted
+    });
+});
 app.MapGet("/api/experiment", () => Experiment.Summary(SimState.Active));
 app.MapPost("/api/experiment/reset", () => { Experiment.Reset(); EventLog.Clear(); IngestService.ResetTracking(); return Results.Ok(); });
 

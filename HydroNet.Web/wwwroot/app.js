@@ -223,7 +223,7 @@ function select(id) {
 // ------------------------------------------------------------ hava + sim durumu
 async function refreshWeather() {
   wx = await jget('/api/weather'); rainI = wx.now;
-  $('#wxChip').textContent = `🌧 ${f1(wx.now)} mm/sa · MGM`;
+  $('#wxChip').textContent = `🌧 ${f1(wx.now)} mm/sa · ${wx.sourceTag || 'SİMÜLASYON'}`;
 }
 async function refreshSim() {
   sim = await jget('/api/sim/status');
@@ -280,7 +280,7 @@ async function refreshNodeTab() {
   const stage = { 'Derin Uyku': 1, 'FFT Analiz': 2, 'TinyML Teyit': 3, 'Rezonans': 4, 'GIS Alarm': 5 }[l.mode] || 2;
   $$('#pipe .stage').forEach(s => { const k = +s.dataset.s; s.classList.toggle('active', k === stage); s.classList.toggle('done', k < stage); s.classList.toggle('s4', k === 4); s.classList.toggle('s5', k === 5); });
   setText('pipeMa', l.currentMa < 1 ? `${f0(l.currentMa * 1000)} µA` : `${f0(l.currentMa)} mA`);
-  setText('pipeNote', { 1: 'Kuru havada uyku; Pelton türbini dönünce donanımsal kesme ile uyanır.', 2: 'Boru içi akış sesi 2 sn kaydedilip FFT ile analiz ediliyor.', 3: '<300 Hz anomali var: kamera uyandı, FOMO atık türünü teyit ediyor.', 4: 'Tıkanma teyitli: süperkapasitör gücüyle 8 sn rezonans uygulanıyor.', 5: 'Yukarı debi + MGM harmanlandı, belediye paneline açıklanabilir alarm gitti.' }[stage]);
+  setText('pipeNote', { 1: 'Kuru havada uyku; Pelton türbini dönünce donanımsal kesme ile uyanır.', 2: 'Boru içi akış sesi 2 sn kaydedilip FFT ile analiz ediliyor.', 3: '<300 Hz anomali var: kamera uyandı, FOMO atık türünü teyit ediyor.', 4: 'Tıkanma teyitli: süperkapasitör gücüyle 8 sn rezonans uygulanıyor.', 5: 'Yukarı debi + yağış harmanlandı, belediye paneline açıklanabilir alarm gitti.' }[stage]);
 
   renderGauge(l); renderTank(l);
   setText('sEta', f2(l.eta)); setText('sRise', f1(l.riseRate)); setText('sFlow', f1(l.upstreamFlow));

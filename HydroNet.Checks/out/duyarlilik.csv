@@ -1,0 +1,9 @@
+agirlik,degisim,spearman,seviye_degisen_yuzde,alarmC_degisen_yuzde
+α (tıkanıklık),-0.2,0.991,3.6,4.0
+α (tıkanıklık),+0.2,0.994,2.0,2.8
+β (yükselme hızı),-0.2,0.995,2.4,3.0
+β (yükselme hızı),+0.2,0.996,3.2,3.0
+γ (üst debi),-0.2,0.995,2.8,3.0
+γ (üst debi),+0.2,0.996,2.2,3.0
+δ (yağış),-0.2,0.998,1.8,1.0
+δ (yağış),+0.2,0.998,2.2,2.2
