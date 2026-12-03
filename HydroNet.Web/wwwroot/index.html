@@ -1,0 +1,248 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HydroNet-AI · Taşkın Erken Uyarı Merkezi</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Sora:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<link rel="stylesheet" href="style.css">
+</head>
+<body data-alert="">
+<div class="vignette"></div>
+<div id="toasts"></div>
+
+<header class="top">
+  <div class="brand">
+    <div class="logo"><svg viewBox="0 0 24 24" width="22" height="22"><path d="M12 2.5c3.6 4.6 6 7.8 6 11a6 6 0 0 1-12 0c0-3.2 2.4-6.4 6-11z" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M8.5 14.2c1 1.6 2.2 2.3 3.5 2.3" stroke="currentColor" stroke-width="1.6" fill="none" stroke-linecap="round"/></svg></div>
+    <div><h1>HydroNet<span>-AI</span></h1><p>Akıllı Kentsel Drenaj · Taşkın Erken Uyarı Merkezi</p></div>
+  </div>
+
+  <nav class="tabs" id="tabs">
+    <button class="tab-btn active" data-tab="map">Kriz Haritası</button>
+    <button class="tab-btn" data-tab="node">Düğüm Analizi</button>
+    <button class="tab-btn" data-tab="basin">Havza &amp; Meteoroloji</button>
+    <button class="tab-btn" data-tab="exp">A/B/C Deney</button>
+  </nav>
+
+  <div class="head-right">
+    <span class="chip" id="wxChip">MGM · –</span>
+    <select id="scenario" title="Senaryo">
+      <option value="storm">⛈ Fırtına + tıkanma</option>
+      <option value="splash">🫧 Köpük/çamur sıçraması</option>
+    </select>
+    <button class="btn primary" id="btnStart">▶ Başlat</button>
+    <button class="btn" id="btnStop">■</button>
+    <button class="btn sound" id="btnSound" title="Sesli alarm">🔇 Ses kapalı</button>
+    <span id="clock" class="mono"></span>
+  </div>
+</header>
+
+<main>
+<!-- ================= 1) KRİZ HARİTASI ================= -->
+<section class="tab active" id="tab-map">
+  <div class="kpis">
+    <div class="kpi"><span>Aktif düğüm</span><b id="kTotal">0</b></div>
+    <div class="kpi ok"><span>Normal</span><b id="kNormal">0</b></div>
+    <div class="kpi warn"><span>Uyarı</span><b id="kWarn">0</b></div>
+    <div class="kpi danger"><span>Tehlike</span><b id="kDanger">0</b></div>
+    <div class="kpi danger"><span>Taşkın</span><b id="kFlood">0</b></div>
+    <div class="kpi"><span>En yüksek Ri</span><b id="kMax">0.00</b></div>
+    <div class="kpi"><span>Rezonans temizliği</span><b id="kClean">0</b></div>
+  </div>
+  <div class="map-grid">
+    <div class="map-wrap">
+      <div id="map"></div>
+      <canvas id="rain"></canvas>
+      <div id="stormBanner" class="storm-banner hidden"></div>
+      <div class="zone-btns" id="zoneBtns"></div>
+      <div class="legend">
+        <b>Ri</b>
+        <span><i class="d ok"></i>&lt; 0.33 Normal</span>
+        <span><i class="d warn"></i>0.33–0.66 Uyarı</span>
+        <span><i class="d danger"></i>&gt; 0.66 Tehlike</span>
+        <span><i class="d sq"></i>Havza düğümü</span>
+        <span><i class="d"></i>Menfez düğümü</span>
+      </div>
+    </div>
+    <aside class="side">
+      <div class="side-sec">
+        <h2>Düğümler</h2>
+        <div id="nodeList"></div>
+      </div>
+      <div class="side-sec">
+        <h2>Olay akışı <small>açıklanabilir alarmlar</small></h2>
+        <div id="events"></div>
+      </div>
+    </aside>
+  </div>
+</section>
+
+<!-- ================= 2) DÜĞÜM ANALİZİ ================= -->
+<section class="tab" id="tab-node">
+  <div class="toolbar">
+    <label>Düğüm <select id="nodeSel"></select></label>
+    <span class="chip" id="chipMode">–</span>
+    <span class="chip" id="chipLat">–</span>
+    <span class="chip" id="chipWaste">–</span>
+    <span class="chip" id="chipUp">–</span>
+  </div>
+
+  <div class="panel">
+    <div class="p-title">5 aşamalı çalışma hattı <small>donanım yazılımının canlı durumu</small></div>
+    <div class="pipe" id="pipe">
+      <div class="stage" data-s="1"><div class="num">1</div>
+        <svg viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z" fill="none" stroke="currentColor" stroke-width="1.7"/></svg>
+        <h4>Derin Uyku</h4><p>&lt; 15 µA · türbin kesmesiyle uyanır</p></div>
+      <div class="arrow"></div>
+      <div class="stage" data-s="2"><div class="num">2</div>
+        <svg viewBox="0 0 24 24"><path d="M2 12h3l2-6 3 12 3-9 2 5 2-2h5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <h4>Akustik FFT</h4><p>INMP441 · 2 sn I2S · Radix-4</p></div>
+      <div class="arrow"></div>
+      <div class="stage" data-s="3"><div class="num">3</div>
+        <svg viewBox="0 0 24 24"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z" fill="none" stroke="currentColor" stroke-width="1.7"/><circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="1.7"/></svg>
+        <h4>TinyML Teyit</h4><p>OV2640 · FOMO INT8</p></div>
+      <div class="arrow"></div>
+      <div class="stage" data-s="4"><div class="num">4</div>
+        <svg viewBox="0 0 24 24"><path d="M13 2 4 14h7l-1 8 9-12h-7z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg>
+        <h4>Rezonans</h4><p>8 sn darbeli titreşim · süperkap</p></div>
+      <div class="arrow"></div>
+      <div class="stage" data-s="5"><div class="num">5</div>
+        <svg viewBox="0 0 24 24"><path d="M12 22s7-6.2 7-12a7 7 0 0 0-14 0c0 5.8 7 12 7 12z" fill="none" stroke="currentColor" stroke-width="1.7"/><circle cx="12" cy="10" r="2.5" fill="none" stroke="currentColor" stroke-width="1.7"/></svg>
+        <h4>GIS Erken Uyarı</h4><p>Qüst + MGM harmanı → panel</p></div>
+    </div>
+    <div class="pipe-foot"><span>Anlık akım: <b id="pipeMa" class="mono">–</b></span><span id="pipeNote"></span></div>
+  </div>
+
+  <div class="grid-node">
+    <div class="panel gauges">
+      <div class="p-title">Risk İndeksi <small>Ri = α(1−η) + β·dH/dt + γ·Qüst + δ·P<sub>MGM</sub></small></div>
+      <div class="gauge-row">
+        <canvas id="gRisk" width="260" height="170"></canvas>
+        <div class="tank">
+          <svg viewBox="0 0 120 200" id="tankSvg">
+            <defs><clipPath id="tankClip"><rect x="14" y="8" width="92" height="184" rx="10"/></clipPath></defs>
+            <rect x="14" y="8" width="92" height="184" rx="10" class="tank-body"/>
+            <g clip-path="url(#tankClip)">
+              <rect id="water" x="14" y="192" width="92" height="0" class="water"/>
+              <path id="wave" class="wave" d="M-120 0 q15 -8 30 0 t30 0 t30 0 t30 0 t30 0 t30 0 t30 0 t30 0 t30 0 V30 H-120z"/>
+            </g>
+            <g class="thr"><line x1="14" x2="106" y1="0" y2="0" id="tB"/><line x1="14" x2="106" y1="0" y2="0" id="tA"/><line x1="14" x2="106" y1="0" y2="0" id="tF" class="fl"/></g>
+            <text id="tankTxt" x="60" y="108" text-anchor="middle">–</text>
+          </svg>
+          <div class="tank-lab"><span>%55 B</span><span>%80 A</span><span class="fl">%92 taşkın</span></div>
+        </div>
+        <div class="stats">
+          <div class="stat"><span>η (füzyon)</span><b id="sEta">–</b></div>
+          <div class="stat"><span>dH/dt</span><b id="sRise">–</b><small>cm/dk</small></div>
+          <div class="stat"><span>Q<sub>üst</sub></span><b id="sFlow">–</b><small>L/sn</small></div>
+          <div class="stat"><span>P<sub>MGM</sub></span><b id="sRain">–</b><small>mm/sa</small></div>
+          <div class="stat"><span>Ortam sesi</span><b id="sDb">–</b><small>dB</small></div>
+          <div class="stat"><span>Karar</span><b id="sMethods">–</b><small>A · B · C</small></div>
+        </div>
+      </div>
+      <div class="reason" id="reasonBox">–</div>
+    </div>
+
+    <div class="panel">
+      <div class="p-title">Akustik tayf (FFT) <small>adaptif arka plan gürültü filtresi · spektral çıkarma</small></div>
+      <div class="chartbox h260"><canvas id="cFft"></canvas></div>
+      <div class="note" id="fftNote">–</div>
+    </div>
+
+    <div class="panel">
+      <div class="p-title">Izgara kamerası <small>OV2640 · 96×96 gri · FOMO INT8</small></div>
+      <div class="cam-wrap">
+        <canvas id="cam" width="192" height="192"></canvas>
+        <div class="cam-meta">
+          <div class="stat"><span>Kamera tıkanma</span><b id="camClog">–</b></div>
+          <div class="stat"><span>Tespit</span><b id="camWaste">–</b></div>
+          <div class="stat"><span>Güven</span><b id="camConf">–</b></div>
+          <div class="stat"><span>Çift modlu teyit</span><b id="camConf2">–</b></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="panel">
+      <div class="p-title">Risk bileşenleri <small>α · β · γ · δ katkıları (yığılmış)</small></div>
+      <div class="chartbox h260"><canvas id="cTerms"></canvas></div>
+    </div>
+
+    <div class="panel">
+      <div class="p-title">Enerji hasadı <small>Pelton türbini · LiFePO4 · süperkapasitör</small></div>
+      <div class="energy">
+        <div class="e-card"><span>Türbin gücü</span><b id="eMw">–</b><small>mW</small></div>
+        <div class="e-card"><span>LiFePO4</span><b id="eBat">–</b><small>%</small><div class="meter"><i id="eBatBar"></i></div></div>
+        <div class="e-card"><span>Süperkapasitör</span><b id="eCap">–</b><small>V</small><div class="meter"><i id="eCapBar"></i></div></div>
+        <div class="e-card"><span>Aktüatör</span><b id="eAct">–</b><small id="eActSub">IP67 titreşim</small></div>
+      </div>
+      <div class="chartbox h180"><canvas id="cEnergy"></canvas></div>
+    </div>
+  </div>
+</section>
+
+<!-- ================= 3) HAVZA & METEOROLOJİ ================= -->
+<section class="tab" id="tab-basin">
+  <div class="grid-basin">
+    <div class="panel">
+      <div class="p-title">Meteoroloji <small id="wxSource">–</small></div>
+      <div class="wx-now"><b id="wxNow" class="mono">0.0</b><span>mm/sa<br><small>anlık yağış yoğunluğu (P<sub>MGM</sub>)</small></span></div>
+      <div id="wxZones" class="wx-zones"></div>
+      <div class="p-sub">Kısa vadeli tahmin</div>
+      <div class="chartbox h180"><canvas id="cFc"></canvas></div>
+      <div class="p-sub">Yağış geçmişi</div>
+      <div class="chartbox h150"><canvas id="cWxHist"></canvas></div>
+    </div>
+    <div class="panel wide">
+      <div class="p-title">Havza korelasyonu <small>yukarı düğüm debisi → aşağı menfeze gecikmeli ulaşır</small></div>
+      <div class="seg" id="zoneSeg"></div>
+      <div class="chartbox h260"><canvas id="cCorr"></canvas></div>
+      <div class="p-sub">Menfez su seviyeleri</div>
+      <div class="chartbox h180"><canvas id="cLevels"></canvas></div>
+      <div class="table-wrap"><table class="tbl" id="basinTbl"></table></div>
+    </div>
+  </div>
+</section>
+
+<!-- ================= 4) A/B/C DENEY ================= -->
+<section class="tab" id="tab-exp">
+  <div class="disclaimer">
+    <b>Simülasyon verisi.</b> Buradaki sayılar donanımsız senaryo üreticisinden gelir; gerçek test kanalı sonucu değildir.
+    Pleksiglas kanaldan gerçek ölçüm gelince aynı ekran gerçek veriyi gösterir (<code>POST /api/readings</code>).
+  </div>
+  <div class="exp-actions">
+    <button class="btn primary" id="runStorm">⛈ Fırtına + tıkanma çalıştır</button>
+    <button class="btn" id="runSplash">🫧 Yanlış alarm testi (köpük/çamur)</button>
+    <button class="btn danger" id="resetExp">Deneyi sıfırla</button>
+    <span class="chip" id="expProg">Beklemede</span>
+  </div>
+
+  <div class="abc">
+    <div class="abc-card a"><div class="tagc">A</div><h3>Salt seviye</h3><p>Doluluk ≥ %80 olunca alarm.</p>
+      <div class="big"><b id="aLead">–</b><span>dk ort. öncü süre</span></div><div class="sub"><span>Yanlış alarm: <b id="aFa">0</b></span><span>Kaçırılan: <b id="aMiss">0</b></span></div></div>
+    <div class="abc-card b"><div class="tagc">B</div><h3>Seviye + yükselme hızı</h3><p>Seviye ≥ %55 ve dH/dt ≥ 2.5 cm/dk.</p>
+      <div class="big"><b id="bLead">–</b><span>dk ort. öncü süre</span></div><div class="sub"><span>Yanlış alarm: <b id="bFa">0</b></span><span>Kaçırılan: <b id="bMiss">0</b></span></div></div>
+    <div class="abc-card c"><div class="tagc">C</div><h3>HydroNet-AI</h3><p>FFT + TinyML η + havza debisi + yağış (Ri ≥ 0.45 ve teyit).</p>
+      <div class="big"><b id="cLead">–</b><span>dk ort. öncü süre</span></div><div class="sub"><span>Yanlış alarm: <b id="cFa">0</b></span><span>Kaçırılan: <b id="cMiss">0</b></span></div></div>
+  </div>
+
+  <div class="grid-exp">
+    <div class="panel"><div class="p-title">Erken uyarı öncü süresi <small>taşkından önce (dk, simüle zaman)</small></div><div class="chartbox h260"><canvas id="cLead2"></canvas></div></div>
+    <div class="panel"><div class="p-title">Yanlış alarm sayısı <small>köpük/çamur sıçramalı senaryo</small></div><div class="chartbox h260"><canvas id="cFa2"></canvas></div></div>
+    <div class="panel"><div class="p-title">Hedef metrikler <small>TÜBİTAK 1002 teklif formu</small></div><div id="targets"></div></div>
+  </div>
+
+  <div class="panel">
+    <div class="p-title">Düğüm bazlı sonuçlar</div>
+    <div class="table-wrap"><table class="tbl" id="expTbl"></table></div>
+  </div>
+</section>
+</main>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
